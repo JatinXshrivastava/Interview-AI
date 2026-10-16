@@ -1,24 +1,26 @@
-import * as z from "zod" 
-
+import { z } from "zod";
+const question = z.object({
+    question: z.string().min(1).max(1000),
+    intention: z.string().min(1).max(1000),
+    answer: z.string().min(1).max(2500),
+});
+export const interviewInputSchema = z.object({
+    jobDescription: z.string().trim().min(30, "Add a job description with at least 30 characters.").max(20000, "Keep the job description under 20,000 characters."),
+    selfDescription: z.string().trim().max(5000, "Keep your self-description under 5,000 characters.").optional().default(""),
+});
 export const interviewReportSchemaZod = z.object({
-    matchScore : z.number().describe("A score between 0 and 100 indicating how well the candidate matches the job description") ,
-    technicalQuestions : z.array(z.object({
-        question : z.string().describe("The technical question can be asked in the interview") , 
-        intention : z.string().describe("The intention of the interviewer behind asking the technical question") , 
-        answer : z.string().describe("How to answer this question , what points to cover , what approach to take etc.")
-    })).describe("The technical questions that can be asked in the interview along with the intention of the interviewer and how to answer them") ,
-    behaviouralQuestions : z.array(z.object({
-        question : z.string().describe("The behavioural question can be asked in the interview") , 
-        intention : z.string().describe("The intention of the interviewer behind asking the behavioural question") ,
-        answer : z.string().describe("How to answer this question , what points to cover , what approach to take etc.")
-    })).describe("The behavioural questions that can be asked in the interview along with the intention of the interviewer and how to answer them") ,
-    skillGaps : z.array(z.object({
-        skill : z.string().describe("The skill that the candidate is lacking") , 
-        severity : z.enum(["low","medium","high"]).describe("The severity of the skill gap" )
-    })).describe("List of skills that the candidate is lacking along with the severity of the skill gap") , 
-    preparationPlan : z.array(z.object({
-        day : z.number().describe("The day of the preparation plan") ,
-        focus : z.string().describe("The main focus of this day in the preparation plan, eg : Data Structures and Algorithms , System Design , Behavioural Questions etc.") ,
-        tasks : z.array(z.string()).describe("The tasks to be done on this day in the preparation plan , eg : Read a book , Watch a video , Solve a problem etc.")
-    })).describe("The preparation plan for the candidate to prepare for the interview, with day wise focus and tasks to be done")
-})
+    matchScore: z.number().int().min(0).max(100).describe("Evidence-based job compatibility score, from 0 to 100; not a hiring probability."),
+    matchSummary: z.string().min(1).max(2500).describe("Explain the score using job requirements and evidence from the resume. Mention uncertainty."),
+    matchedSkills: z.array(z.string().min(1).max(200)).max(12),
+    skillGaps: z.array(z.object({ skill: z.string().min(1).max(300), severity: z.enum(["low", "medium", "high"]) })).max(10),
+    resumeImprovements: z.array(z.object({
+        area: z.string().min(1).max(200),
+        priority: z.enum(["low", "medium", "high"]),
+        issue: z.string().min(1).max(1000),
+        suggestion: z.string().min(1).max(1500),
+        example: z.string().min(1).max(1500).describe("A suggested rewrite grounded in the resume, with explicit placeholders for facts not provided."),
+    })).min(3).max(6),
+    technicalQuestions: z.array(question).min(3).max(6).describe("Practical, role-specific interview questions based on the job and resume."),
+    behaviouralQuestions: z.array(question).min(2).max(4),
+});
+export type InterviewAnalysis = z.infer<typeof interviewReportSchemaZod>;

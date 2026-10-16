@@ -2,7 +2,6 @@ import { Request, Response } from "express";
 import { userModel } from "../models/user.model";
 import { tokenBlackListModel } from "../models/tokenBlakclist.model";
 import { userSchemaZod, loginSchemaZod } from "../zod.schema/user.schema";
-import { authMiddleware } from "../middlewares/auth.middleware";
 import bcrypt from "bcrypt";
 import dotenv from "dotenv";
 import jwt from "jsonwebtoken";
@@ -61,7 +60,7 @@ export async function regiterNewUser(req: Request, res: Response) {
         { expiresIn: "1d" }
     )
 
-    res.cookie("token", token);
+    res.cookie("token", token, { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/" });
 
     res.status(201).json({
         message: "User registered successfully ",
@@ -99,7 +98,7 @@ export async function loginUserController(req: Request, res: Response) {
     }
     if (!userExists.password) {
         res.status(400).json({
-            message: "Enter the password"
+            message: "Invalid username or password"
         })
         return
     }
@@ -125,7 +124,7 @@ export async function loginUserController(req: Request, res: Response) {
         { expiresIn: "1d" }
     )
 
-    res.cookie("token", token);
+    res.cookie("token", token, { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/" });
 
     res.status(200).json({
         message: "User logged in successfully",

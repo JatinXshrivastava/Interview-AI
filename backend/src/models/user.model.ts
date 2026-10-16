@@ -4,17 +4,18 @@ const userSchema = new mongoose.Schema({
     username : {
         type : String , 
         unique : [true, "username already taken"] , 
-        require : true 
+        required : true 
     } ,
     email : {
         type : String , 
         unique : [true , "user with this email-id already exists"],
-        require : true 
+        required : true 
     },
     password : {
         type : String , 
-        require : true 
+        required : true 
     }
 })
+
 
 export const userModel = mongoose.model("users" , userSchema) ; 

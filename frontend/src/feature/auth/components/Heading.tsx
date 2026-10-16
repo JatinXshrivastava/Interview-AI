@@ -1,6 +1,6 @@
 type HeadingProps = {
-    heading : String , 
-    description : String 
+    heading : string ,
+    description : string
 }
 
 export function Heading(props : HeadingProps) {

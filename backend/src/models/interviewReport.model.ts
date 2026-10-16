@@ -118,6 +118,16 @@ const interviewReportSchema = new mongoose.Schema({
         max: [100, "Match score cannot be greater than 100"],
         require: true
     },
+    matchSummary: { type: String },
+    matchedSkills: [String],
+    resumeImprovements: [{
+        _id: false,
+        area: { type: String, required: true },
+        priority: { type: String, enum: ["low", "medium", "high"], required: true },
+        issue: { type: String, required: true },
+        suggestion: { type: String, required: true },
+        example: { type: String, required: true },
+    }],
     technicalQuestions: [technicalQuestionSchema],
     behaviouralQuestions: [behaviouralQuestionSchema],
     skillGaps: [skillGapSchema],

@@ -1,4 +1,4 @@
-import { cn } from "~/lib/utils"
+import { cn } from "../../lib/utils"
 
 export interface MeshGradientBackgroundProps {
   className?: string
@@ -87,7 +87,7 @@ export function MeshGradientBackground({
       {/* Content layer */}
       {children && <div className="relative z-10 h-full w-full">{children}</div>}
 
-      <style jsx>{`
+      <style>{`
         @keyframes meshMove1 {
           0%, 100% {
             transform: translate(0%, 0%) scale(1);

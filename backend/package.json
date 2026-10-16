@@ -5,7 +5,9 @@
   "main": "index.js",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
-    "dev": "npx tsx server.ts"
+    "dev": "node --import tsx server.ts",
+    "test:auth": "node --import tsx tests/auth.test.cjs",
+    "test:interview": "node --import tsx tests/interview.test.cjs"
   },
   "keywords": [],
   "author": "",
@@ -13,6 +15,8 @@
   "type": "commonjs",
   "dependencies": {
     "@google/genai": "^2.21.0",
+    "@langchain/core": "^1.2.18",
+    "@langchain/google-genai": "^2.3.2",
     "@types/bcrypt": "^6.0.0",
     "@types/cookie-parser": "^1.4.10",
     "@types/cors": "^2.8.19",
@@ -31,5 +35,8 @@
     "pdf-parse": "^2.4.5",
     "zod": "^4.4.3",
     "zod-to-json-schema": "^3.25.2"
+  },
+  "devDependencies": {
+    "tsx": "^4.23.15"
   }
 }
