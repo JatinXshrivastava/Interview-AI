@@ -62,14 +62,14 @@ const originalBlacklist = tokenBlackListModel.findOne;
     await check('Analysis schema rejects out-of-range scores and incomplete reports', () => { assert.equal(interviewReportSchemaZod.safeParse({ ...report, matchScore: 101 }).success, false); assert.equal(interviewReportSchemaZod.safeParse({ matchScore: 50 }).success, false); });
     process.env.JWT_SECRET = 'interview-tests-only'; process.env.GOOGLE_GENAI_API_KEY = 'synthetic-test-key';
     tokenBlackListModel.findOne = async () => null;
-    let modelCalls = 0; let shouldFail = false; let expectedSelf = "";
+    let modelCalls = 0; let shouldFail = false; let failureStatus = 429; let expectedSelf = "";
     ChatGoogleGenerativeAI.prototype.withStructuredOutput = function (_schema, options) {
         assert.equal(options.method, 'jsonSchema');
         return RunnableLambda.from(async prompt => {
             modelCalls++; const messages = prompt.toChatMessages(); const jsonText = String(messages.at(-1).content).split('\n').slice(1).join('\n'); const saved = JSON.parse(jsonText);
             assert.ok(saved.resume.text.includes('Synthetic Candidate')); assert.ok(saved.resume.pages.length); assert.equal(saved.selfDescription, expectedSelf);
             const snapshot = (await temporaryFiles()).find(entry => entry.data.requestId === saved.requestId); assert.ok(snapshot, 'Input snapshot must exist before model invocation'); assert.deepEqual(snapshot.data, saved);
-            if (shouldFail) throw Object.assign(Error('rate limited'), { status: 429 });
+            if (shouldFail) throw Object.assign(Error('rate limited'), { status: failureStatus });
             return report;
         });
     };
@@ -105,6 +105,12 @@ const originalBlacklist = tokenBlackListModel.findOne;
         assert.equal(persisted.selfDescription, expectedSelf); expectedSelf = '';
     });
     await check('Model quota errors return JSON without persisting a report', async () => { shouldFail = true; persisted = undefined; const res = await send(); assert.equal(res.status, 429); assert.ok((await res.json()).message.includes('quota')); assert.equal(persisted, undefined); });
+    await check('Persistent Gemini overload reaches the browser as a specific 503 error', async () => {
+        shouldFail = true; failureStatus = 503; persisted = undefined; const previousCalls = modelCalls;
+        const res = await send(); assert.equal(res.status, 503); const body = await res.json();
+        assert.ok(body.message.includes('high demand')); assert.equal(modelCalls - previousCalls, 3);
+        assert.equal(persisted, undefined);
+    });
     console.log(count + ' interview pipeline checks passed. Provider and database writes were mocked.');
 })().catch(error => { console.error(error); process.exitCode = 1; }).finally(async () => {
     ChatGoogleGenerativeAI.prototype.withStructuredOutput = originalStructured;

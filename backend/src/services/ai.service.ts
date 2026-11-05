@@ -3,6 +3,8 @@ import { ChatPromptTemplate } from "@langchain/core/prompts";
 import { interviewReportSchemaZod, type InterviewAnalysis } from "../zod.schema/interviewReport.schema";
 import type { InterviewInput } from "./interview-input.service";
 import { InterviewError } from "./interview-error";
+import { classifyAIError } from "./ai-failure";
+import { setTimeout as delay } from "node:timers/promises";
 
 const instructions = [
     "You are a careful interview-preparation coach helping a candidate evaluate their own application.",
@@ -19,19 +21,39 @@ const instructions = [
 export async function aiGenerateInterviewReport(input: InterviewInput): Promise<InterviewAnalysis> {
     const apiKey = process.env.GOOGLE_GENAI_API_KEY || process.env.GOOGLE_API_KEY;
     if (!apiKey) throw new InterviewError(503, "Resume analysis is not configured yet. Add the Gemini API key on the server.");
-    const model = new ChatGoogleGenerativeAI({ apiKey, model: process.env.GEMINI_MODEL || "gemini-3.5-flash-lite",
-        temperature: 0.2, maxOutputTokens: 8192, maxRetries: 0 });
+    const primaryModel = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+    const fallbackSetting = process.env.GEMINI_FALLBACK_MODEL ?? "gemini-3.1-flash-lite";
+    const fallbackModel = fallbackSetting && fallbackSetting !== "none" ? fallbackSetting : primaryModel;
     const prompt = ChatPromptTemplate.fromMessages([["system", instructions], ["human", "Analyze this candidate input JSON:\n{inputJson}"]]);
-    const chain = prompt.pipe(model.withStructuredOutput(interviewReportSchemaZod, { name: "interview_report", method: "jsonSchema" }));
-    try {
-        const output = await chain.invoke({ inputJson: JSON.stringify(input) }, { signal: AbortSignal.timeout(90000) });
-        return interviewReportSchemaZod.parse(output);
-    } catch (error) {
-        const status = error && typeof error === "object" && "status" in error ? Number(error.status) : 0;
-        if (status === 429) throw new InterviewError(429, "Gemini's quota or rate limit was reached. Please try again later.");
-        if (status === 401 || status === 403) throw new InterviewError(503, "The server's Gemini API key could not access this model. Check the API key and model configuration.");
-        if (status === 404) throw new InterviewError(503, "The configured Gemini model is unavailable. Check GEMINI_MODEL on the server.");
-        if (error instanceof Error && /abort|timeout/i.test(error.name + " " + error.message)) throw new InterviewError(504, "Analysis took too long. Please try again with a shorter job description or resume.");
-        throw new InterviewError(502, "Gemini couldn't return a complete analysis. Please try again.");
+    // A single deadline covers every attempt and backoff, keeping retries within
+    // the existing frontend/proxy timeout instead of multiplying request time.
+    const signal = AbortSignal.timeout(90000);
+    let useFallback = false;
+    for (let attempt = 0; attempt < 3; attempt++) {
+        const modelName = useFallback ? fallbackModel : primaryModel;
+        try {
+            signal.throwIfAborted();
+            const model = new ChatGoogleGenerativeAI({ apiKey, model: modelName,
+                temperature: 0.2, maxOutputTokens: 8192, maxRetries: 0 });
+            const chain = prompt.pipe(model.withStructuredOutput(interviewReportSchemaZod, { name: "interview_report", method: "jsonSchema" }));
+            const output = await chain.invoke({ inputJson: JSON.stringify(input) }, { signal });
+            const report = interviewReportSchemaZod.parse(output);
+            if (attempt > 0) console.info("[interview-ai]", { requestId: input.requestId, event: "recovered", model: modelName, attempt: attempt + 1 });
+            return report;
+        } catch (error) {
+            const failure = classifyAIError(signal.aborted ? signal.reason : error);
+            const retry = failure.retryable && !signal.aborted && attempt < 2;
+            console[retry ? "warn" : "error"]("[interview-ai]", {
+                requestId: input.requestId, model: modelName, attempt: attempt + 1,
+                category: failure.category, status: failure.status, event: retry ? "retrying" : "failed",
+            });
+            if (!retry) throw new InterviewError(failure.status, failure.message);
+            // Retry the primary once; switch to another Gemini Flash-Lite model
+            // only for persistent provider failures, not quota/credential errors.
+            useFallback = attempt === 1 && (failure.category === "overloaded" || failure.category === "provider");
+            try { await delay(1000 * 2 ** attempt, undefined, { signal }); }
+            catch { throw new InterviewError(504, "Analysis took too long. Please try again in a moment."); }
+        }
     }
+    throw new InterviewError(503, "Gemini is temporarily unavailable. Please try again shortly.");
 }

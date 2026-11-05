@@ -7,7 +7,8 @@
     "test": "echo \"Error: no test specified\" && exit 1",
     "dev": "node --import tsx server.ts",
     "test:auth": "node --import tsx tests/auth.test.cjs",
-    "test:interview": "node --import tsx tests/interview.test.cjs"
+    "test:interview": "node --import tsx tests/interview.test.cjs",
+    "test:ai": "node --import tsx tests/ai.test.cjs"
   },
   "keywords": [],
   "author": "",
